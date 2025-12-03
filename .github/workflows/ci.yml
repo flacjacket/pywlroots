@@ -208,7 +208,7 @@ jobs:
           python-version: ${{ env.python-version }}
       - name: Install Python dependencies
         run: |
-          pip install .
+          pip install -e .
       - name: Run pre-commit test
         uses: pre-commit/action@v3.0.1
   packaging-test:
@@ -240,7 +240,7 @@ jobs:
           python-version: ${{ env.python-version }}
       - name: Install Python dependencies
         run: |
-          pip install .[packaging]
+          pip install -e .[packaging]
       - name: Run packaging test
         run: |
           check-manifest
