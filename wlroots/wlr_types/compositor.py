@@ -59,16 +59,14 @@ class Surface(PtrHasData):
         """
         self._ptr = ptr
 
-        self.precommit_event = Signal(
-            ptr=ffi.addressof(self._ptr.events.precommit),
-            data_wrapper=SurfaceState,
+        self.client_commit_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.client_commit)
         )
         self.commit_event = Signal(ptr=ffi.addressof(self._ptr.events.commit))
         self.map_event = Signal(ptr=ffi.addressof(self._ptr.events.map))
         self.unmap_event = Signal(ptr=ffi.addressof(self._ptr.events.unmap))
         self.new_subsurface_event = Signal(
-            ptr=ffi.addressof(self._ptr.events.new_subsurface),
-            data_wrapper=SubSurface,
+            ptr=ffi.addressof(self._ptr.events.new_subsurface), data_wrapper=SubSurface
         )
         self.destroy_event = Signal(ptr=ffi.addressof(self._ptr.events.destroy))
 
@@ -80,11 +78,11 @@ class Surface(PtrHasData):
         return SurfaceState(current_ptr)
 
     @property
-    def previous(self) -> SurfaceState:
-        """The state of the previous commit"""
-        previous_ptr = self._ptr.previous
-        _weakkeydict[previous_ptr] = self._ptr
-        return SurfaceState(previous_ptr)
+    def pending(self) -> SurfaceState:
+        """The pending commited surface state"""
+        pending_ptr = self._ptr.pending
+        _weakkeydict[pending_ptr] = self._ptr
+        return SurfaceState(pending_ptr)
 
     def get_texture(self) -> Texture | None:
         """Get the texture of the buffer currently attached to this surface

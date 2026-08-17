@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from wlroots.wlr_types import Buffer, Output, OutputLayout
     from wlroots.wlr_types.data_device_manager import DragIcon
     from wlroots.wlr_types.layer_shell_v1 import LayerSurfaceV1
-    from wlroots.wlr_types.presentation_time import Presentation
     from wlroots.wlr_types.xdg_shell import XdgSurface
 
 
@@ -49,13 +48,6 @@ class Scene(Ptr):
         if ptr == ffi.NULL:
             return None
         return SceneOutputLayout(ptr)
-
-    def set_presentation(self, presentation: Presentation) -> None:
-        """
-        Handle presentation feedback for all surfaces in the scene, assuming that scene
-        outputs and the scene rendering functions are used.
-        """
-        lib.wlr_scene_set_presentation(self._ptr, presentation._ptr)
 
     def get_scene_output(self, output: Output) -> SceneOutput:
         """Get a scene-graph output from a wlr_output."""
@@ -125,14 +117,14 @@ class SceneOutput(Ptr):
         lib.wlr_scene_output_set_position(self._ptr, lx, ly)
 
 
-class SceneTree(PtrHasData):
+class SceneTree(Ptr):
     def __init__(self, ptr: ffi.CData) -> None:
         """struct wlr_scene_tree"""
         self._ptr = ptr
 
     @property
     def node(self) -> SceneNode:
-        """struct wlr_scene_tree"""
+        """struct wlr_scene_node"""
         ptr = ffi.addressof(self._ptr.node)
         return SceneNode(ptr)
 
@@ -153,10 +145,7 @@ class SceneTree(PtrHasData):
     @property
     def children(self) -> Iterator[SceneNode]:
         for ptr in wl_list_for_each(
-            "struct wlr_scene_node *",
-            self._ptr.children,
-            "link",
-            ffi=ffi,
+            "struct wlr_scene_node *", self._ptr.children, "link", ffi=ffi
         ):
             yield SceneNode(ptr)
 
@@ -205,7 +194,7 @@ T = TypeVar("T")
 BufferCallback = Callable[[SceneBuffer, int, int, T], None]
 
 
-@ffi.def_extern()  # type: ignore[misc]
+@ffi.def_extern()  # type: ignore[untyped-decorator]
 def buffer_iterator_callback(
     buffer_ptr: ffi.CData, sx: int, sy: int, data_ptr: ffi.CData
 ) -> None:
@@ -343,7 +332,7 @@ class SceneRect(Ptr):
 
     @property
     def node(self) -> SceneNode:
-        """struct wlr_scene_tree"""
+        """struct wlr_scene_node"""
         ptr = ffi.addressof(self._ptr.node)
         return SceneNode(ptr)
 
@@ -383,7 +372,7 @@ class SceneLayerSurfaceV1(Ptr):
 
 class SceneOutputLayout(Ptr):
     def __init__(self, ptr: ffi.CData) -> None:
-        """A `struct wlr_scene_output_layout_scene`"""
+        """A `struct wlr_scene_output_layout`"""
         self._ptr = ptr
 
     def add_output(

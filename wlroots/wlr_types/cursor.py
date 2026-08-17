@@ -28,12 +28,7 @@ from .pointer import (
     PointerSwipeEndEvent,
     PointerSwipeUpdateEvent,
 )
-from .touch import (
-    TouchCancelEvent,
-    TouchDownEvent,
-    TouchMotionEvent,
-    TouchUpEvent,
-)
+from .touch import TouchCancelEvent, TouchDownEvent, TouchMotionEvent, TouchUpEvent
 
 if TYPE_CHECKING:
     from .xcursor_manager import XCursorManager
@@ -53,7 +48,7 @@ def _ensure_attachable(input_device: InputDevice) -> None:
     allowed_device_types = (
         InputDeviceType.POINTER,
         InputDeviceType.TOUCH,
-        InputDeviceType.TABLET_TOOL,
+        InputDeviceType.TABLET,
     )
     if input_device.type not in allowed_device_types:
         raise ValueError(
@@ -124,12 +119,10 @@ class Cursor(PtrHasData):
             data_wrapper=PointerHoldEndEvent,
         )
         self.touch_up_event = Signal(
-            ptr=ffi.addressof(self._ptr.events.touch_up),
-            data_wrapper=TouchUpEvent,
+            ptr=ffi.addressof(self._ptr.events.touch_up), data_wrapper=TouchUpEvent
         )
         self.touch_down_event = Signal(
-            ptr=ffi.addressof(self._ptr.events.touch_down),
-            data_wrapper=TouchDownEvent,
+            ptr=ffi.addressof(self._ptr.events.touch_down), data_wrapper=TouchDownEvent
         )
         self.touch_motion_event = Signal(
             ptr=ffi.addressof(self._ptr.events.touch_motion),
@@ -139,8 +132,18 @@ class Cursor(PtrHasData):
             ptr=ffi.addressof(self._ptr.events.touch_cancel),
             data_wrapper=TouchCancelEvent,
         )
-        self.touch_frame_event = Signal(
-            ptr=ffi.addressof(self._ptr.events.touch_frame),
+        self.touch_frame_event = Signal(ptr=ffi.addressof(self._ptr.events.touch_frame))
+        self.tablet_tool_axis_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.tablet_tool_axis)
+        )
+        self.tablet_tool_proximity_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.tablet_tool_proximity)
+        )
+        self.tablet_tool_tip_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.tablet_tool_tip)
+        )
+        self.tablet_tool_button_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.tablet_tool_button)
         )
 
     @property
@@ -165,7 +168,7 @@ class Cursor(PtrHasData):
         The input device type must be one of:
             - InputDeviceType.POINTER
             - InputDeviceType.TOUCH
-            - InputDeviceType.TABLET_TOOL
+            - InputDeviceType.TABLET
 
         :param input_device:
             The input device to attach to the cursor
@@ -185,11 +188,7 @@ class Cursor(PtrHasData):
         lib.wlr_cursor_detach_input_device(self._ptr, input_device._ptr)
 
     def move(
-        self,
-        delta_x: float,
-        delta_y: float,
-        *,
-        input_device: InputDevice | None = None,
+        self, delta_x: float, delta_y: float, *, input_device: InputDevice | None = None
     ) -> None:
         """Move the cursor in the direction of the given x and y layout coordinates
 

@@ -33,7 +33,7 @@ def main(argv: Sequence[str] | None) -> None:
         device_manager = DataDeviceManager(display)  # noqa: F841
         xdg_shell = XdgShell(display)
         with (
-            OutputLayout() as output_layout,
+            OutputLayout(display) as output_layout,
             Cursor(output_layout) as cursor,
             XCursorManager(None, 24) as xcursor_manager,
             Seat(display, "seat0") as seat,
@@ -55,7 +55,7 @@ def main(argv: Sequence[str] | None) -> None:
             )
 
             socket = display.add_socket()
-            print("socket:", socket.decode())
+            print("socket:", socket)
             with backend:
                 display.run()
 

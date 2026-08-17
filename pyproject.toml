@@ -6,7 +6,8 @@ requires = [
     "pywayland>=0.4.14",
     "xkbcommon",
 ]
-build-backend = "setuptools.build_meta"
+build-backend = "build_backend"
+backend-path = ["."]
 
 [project]
 name = "pywlroots"
@@ -39,11 +40,6 @@ dynamic = ["version"]
 
 [project.optional-dependencies]
 test = ["pytest"]
-packaging = [
-    "build",
-    "check-manifest",
-    "twine",
-]
 
 [project.urls]
 homepage = "https://github.com/flacjacket/pywlroots"
@@ -55,10 +51,10 @@ zip-safe = false
 include = ["wlroots*"]
 
 [tool.setuptools.package-data]
-wlroots = ["py.typed", "include/*.h"]
+wlroots = ["py.typed", "_ffi*.so", "include/*.h"]
 
 [tool.setuptools.dynamic]
-version = {attr = "version.version"}
+version = {attr = "wlroots.version.version"}
 
 [tool.ruff]
 # E/W pycodestyle errors + warnings
@@ -74,26 +70,26 @@ line-length = 88
 [tool.check-manifest]
 ignore = [
     "wlroots/_build.py",
-    "wlroots/include/*.h",
+    "wlroots/include/*",
 ]
 
 [tool.mypy]
-packages = ["wlroots", "tiny"]
+packages = ["wlroots", "tiny", "protocol_headers"]
 warn_unused_configs = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 strict_equality = true
+check_untyped_defs = true
 disallow_subclassing_any = true
 disallow_untyped_decorators = true
 disallow_any_generics = true
+no_implicit_optional = true
 disallow_untyped_calls = true
 disallow_incomplete_defs = true
 disallow_untyped_defs = true
-# warn_return_any = true
-no_implicit_optional = true
 show_error_codes = true
 warn_incomplete_stub = true
-warn_no_return = true
+# warn_return_any = true
 warn_unreachable = true
 
 [[tool.mypy.overrides]]

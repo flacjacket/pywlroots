@@ -11,12 +11,12 @@ from pywayland.server import Display, Signal
 from pywayland.utils import wl_list_for_each
 
 from wlroots import Ptr, PtrHasData, ffi, instance_or_none, lib, ptr_or_null
+from wlroots.wlr_types.pointer import PointerButtonState
 
 from .compositor import Surface
-from .data_device_manager import Drag
-from .input_device import ButtonState
+from .data_device_manager import DataSource, Drag
 from .keyboard import Keyboard, KeyboardKeyEvent, KeyboardModifiers
-from .pointer import AxisOrientation, AxisSource
+from .pointer import PointerAxis, PointerAxisRelativeDirection, PointerAxisSource
 
 _weakkeydict: WeakKeyDictionary[ffi.CData, ffi.CData] = WeakKeyDictionary()
 
@@ -40,6 +40,11 @@ class KeyboardGrab(Ptr):
     ) -> None:
         """End the grab of the keyboard of this seat"""
         lib.wlr_seat_keyboard_end_grab(self._seat._ptr)
+
+
+class SeatClient(Ptr):
+    def __init__(self, ptr: ffi.CData) -> None:
+        self._ptr = ptr
 
 
 class Seat(PtrHasData):
@@ -105,9 +110,9 @@ class Seat(PtrHasData):
             data_wrapper=RequestStartDragEvent,
         )
         self.start_drag_event = Signal(
-            ptr=ffi.addressof(self._ptr.events.start_drag),
-            data_wrapper=Drag,
+            ptr=ffi.addressof(self._ptr.events.start_drag), data_wrapper=Drag
         )
+        self.destroy_event = Signal(ptr=ffi.addressof(self._ptr.events.destroy))
 
     @property
     def pointer_state(self) -> SeatPointerState:
@@ -199,7 +204,7 @@ class Seat(PtrHasData):
         lib.wlr_seat_pointer_notify_motion(self._ptr, time_msec, surface_x, surface_y)
 
     def pointer_notify_button(
-        self, time_msec: int, button: int, button_state: ButtonState
+        self, time_msec: int, button: int, button_state: PointerButtonState
     ) -> int:
         """Notify the seat that a button has been pressed
 
@@ -213,14 +218,21 @@ class Seat(PtrHasData):
     def pointer_notify_axis(
         self,
         time_msec: int,
-        orientation: AxisOrientation,
+        orientation: PointerAxis,
         value: float,
         value_discrete: int,
-        source: AxisSource,
+        source: PointerAxisSource,
+        relative_direction: PointerAxisRelativeDirection,
     ) -> None:
         """Notify the seat of an axis event"""
         lib.wlr_seat_pointer_notify_axis(
-            self._ptr, time_msec, orientation.value, value, value_discrete, source.value
+            self._ptr,
+            time_msec,
+            orientation.value,
+            value,
+            value_discrete,
+            source.value,
+            relative_direction.value,
         )
 
     def pointer_notify_frame(self) -> None:
@@ -321,14 +333,14 @@ class Seat(PtrHasData):
             self._ptr, time_msec, touch_id, surface_x, surface_y
         )
 
-    def touch_send_cancel(self, surface: Surface) -> None:
+    def touch_send_cancel(self, seat_client: SeatClient) -> None:
         """
         Notify the seat that this is a global gesture and the client should cancel
         processing it. The event will go to the client for the surface given.
         This function does not respect touch grabs: you probably want
         `touch_notify_cancel()` instead.
         """
-        lib.wlr_seat_touch_send_cancel(self._ptr, surface._ptr)
+        lib.wlr_seat_touch_send_cancel(self._ptr, seat_client._ptr)
 
     def touch_send_frame(self) -> None:
         lib.wlr_seat_touch_send_frame(self._ptr)
@@ -386,18 +398,14 @@ class Seat(PtrHasData):
             self._ptr, surface._ptr, time_msec, touch_id, surface_x, surface_y
         )
 
-    def touch_point_clear_focus(
-        self,
-        time_msec: int,
-        touch_id: int,
-    ) -> None:
+    def touch_point_clear_focus(self, time_msec: int, touch_id: int) -> None:
         """Clear the focused surface for the touch point given by `touch_id`."""
         lib.wlr_seat_touch_point_clear_focus(self._ptr, time_msec, touch_id)
 
-    def touch_notify_cancel(self, surface: Surface) -> None:
+    def touch_notify_cancel(self, seat_client: SeatClient) -> None:
         """Notify the seat that this is a global gesture and the client should
         cancel processing it. Defers to any grab of the touch device."""
-        lib.wlr_seat_touch_notify_cancel(self._ptr, surface._ptr)
+        lib.wlr_seat_touch_notify_cancel(self._ptr, seat_client._ptr)
 
     def touch_notify_frame(self) -> None:
         lib.wlr_seat_touch_notify_frame(self._ptr)
@@ -433,7 +441,6 @@ class Seat(PtrHasData):
         if source is None:
             lib.wlr_seat_set_selection(self._ptr, ffi.NULL, serial)
         else:
-            # TODO: wrap source in a data source
             lib.wlr_seat_set_selection(self._ptr, source, serial)
 
     def set_primary_selection(self, source: ffi.CData | None, serial: int) -> None:
@@ -446,7 +453,6 @@ class Seat(PtrHasData):
         if source is None:
             lib.wlr_seat_set_primary_selection(self._ptr, ffi.NULL, serial)
         else:
-            # TODO: wrap source in a data source
             lib.wlr_seat_set_primary_selection(self._ptr, source, serial)
 
     def validate_pointer_grab_serial(self, origin: Surface, serial: int) -> bool:
@@ -460,8 +466,8 @@ class Seat(PtrHasData):
         """
         lib.wlr_seat_start_pointer_drag(self._ptr, drag._ptr, serial)
 
-    def surface_accepts_touch(self, surface: Surface) -> bool:
-        return lib.wlr_surface_accepts_touch(self._ptr, surface._ptr)
+    def surface_accepts_touch(self, surface: Surface, seat: Seat) -> bool:
+        return lib.wlr_surface_accepts_touch(surface._ptr, seat._ptr)
 
     def __enter__(self) -> Seat:
         """Context manager to clean up the seat"""
@@ -481,11 +487,8 @@ class PointerRequestSetCursorEvent(Ptr):
     def __init__(self, ptr: ffi.CData) -> None:
         self._ptr = ffi.cast("struct wlr_seat_pointer_request_set_cursor_event *", ptr)
 
-    # TODO: seat client
-
     @property
     def surface(self) -> Surface:
-        # TODO: setup weakref
         return Surface(self._ptr.surface)
 
     @property
@@ -493,15 +496,21 @@ class PointerRequestSetCursorEvent(Ptr):
         return self._ptr.serial
 
     @property
-    def hotspot(self) -> tuple[int, int]:
-        return self._ptr.hotspot_x, self._ptr.hotspot_y
+    def hotspot_x(self) -> int:
+        return self._ptr.hotspot_x
+
+    @property
+    def hotspot_y(self) -> int:
+        return self._ptr.hotspot_y
 
 
 class RequestSetSelectionEvent(Ptr):
     def __init__(self, ptr: ffi.CData) -> None:
         self._ptr = ffi.cast("struct wlr_seat_request_set_selection_event *", ptr)
 
-    # TODO: source
+    @property
+    def source(self) -> DataSource:
+        return DataSource(self._ptr.source)
 
     @property
     def serial(self) -> int:
@@ -513,8 +522,6 @@ class RequestSetPrimarySelectionEvent(Ptr):
         self._ptr = ffi.cast(
             "struct wlr_seat_request_set_primary_selection_event *", ptr
         )
-
-    # TODO: source
 
     @property
     def serial(self) -> int:
@@ -543,7 +550,10 @@ class _FocusChangeEvent(Ptr):
     Base class for ...FocusChangeEvents which provides common properties.
     """
 
-    # TODO: wlr_seat *seat
+    @property
+    def seat(self) -> Seat:
+        name = ffi.string(self._ptr.seat.name).decode()
+        return Seat(self._ptr.seat, name)
 
     @property
     def old_surface(self) -> Surface:
@@ -560,11 +570,11 @@ class PointerFocusChangeEvent(_FocusChangeEvent):
         self._ptr = ffi.cast("struct wlr_seat_pointer_focus_change_event *", ptr)
 
     @property
-    def surface_x(self) -> float:
+    def sx(self) -> float:
         return self._ptr.sx
 
     @property
-    def surface_y(self) -> float:
+    def sy(self) -> float:
         return self._ptr.sy
 
 
@@ -584,11 +594,11 @@ class SeatPointerState(Ptr):
         )
 
     @property
-    def surface_x(self) -> float:
+    def sx(self) -> float:
         return self._ptr.sx
 
     @property
-    def surface_y(self) -> float:
+    def sy(self) -> float:
         return self._ptr.sy
 
     @property
@@ -622,16 +632,14 @@ class SeatTouchState(Ptr):
     def grab_serial(self) -> int:
         return self._ptr.grab_serial
 
+    @property
     def grab_id(self) -> int:
         return self._ptr.grab_id
 
     @property
     def touch_points(self) -> Iterator[TouchPoint]:
         for ptr in wl_list_for_each(
-            "struct wlr_touch_point *",
-            self._ptr.touch_points,
-            "link",
-            ffi=ffi,
+            "struct wlr_touch_point *", self._ptr.touch_points, "link", ffi=ffi
         ):
             yield TouchPoint(ptr)
 
@@ -639,28 +647,3 @@ class SeatTouchState(Ptr):
 class TouchPoint(Ptr):
     def __init__(self, ptr: ffi.CData) -> None:
         self._ptr = ptr
-
-    @property
-    def touch_id(self) -> int:
-        return self._ptr.touch_id
-
-    @property
-    def surface_x(self) -> float:
-        return self._ptr.sx
-
-    @property
-    def surface_y(self) -> float:
-        return self._ptr.sy
-
-    @property
-    def surface(self) -> Surface | None:
-        return instance_or_none(Surface, self._ptr.surface)
-
-    @property
-    def focused_surface(self) -> Surface | None:
-        """The surface that is currently focused
-
-        Note: wlroot calls it "focus_surface" renamed it to "focused_surface"
-        to keep the name aligned to "SeatKeyboardState" and "SeatPointerState".
-        """
-        return instance_or_none(Surface, self._ptr.focus_surface)

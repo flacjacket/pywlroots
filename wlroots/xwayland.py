@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from pywayland.server import Signal
 
 from wlroots import Ptr, PtrHasData, ffi, lib, str_or_none
+from wlroots.wlr_types.buffer import Buffer
 from wlroots.wlr_types.compositor import Surface as WlrSurface
 
 if TYPE_CHECKING:
@@ -68,6 +69,7 @@ class Server(PtrHasData):
 
         self._ptr = ffi.gc(ptr, lib.wlr_xwayland_server_destroy)
 
+        self.start_event = Signal(ptr=ffi.addressof(self._ptr.events.start))
         self.ready_event = Signal(ptr=ffi.addressof(self._ptr.events.ready))
         self.destroy_event = Signal(ptr=ffi.addressof(self._ptr.events.destroy))
 
@@ -89,10 +91,10 @@ class XWayland(PtrHasData):
 
         self._ptr = ffi.gc(ptr, lib.wlr_xwayland_destroy)
 
+        self.destroy_event = Signal(ptr=ffi.addressof(self._ptr.events.destroy))
         self.ready_event = Signal(ptr=ffi.addressof(self._ptr.events.ready))
         self.new_surface_event = Signal(
-            ptr=ffi.addressof(self._ptr.events.new_surface),
-            data_wrapper=Surface,
+            ptr=ffi.addressof(self._ptr.events.new_surface), data_wrapper=Surface
         )
         self.remove_startup_info_event = Signal(
             ptr=ffi.addressof(self._ptr.events.remove_startup_info)
@@ -110,18 +112,8 @@ class XWayland(PtrHasData):
     def set_seat(self, seat: Seat) -> None:
         lib.wlr_xwayland_set_seat(self._ptr, seat._ptr)
 
-    def set_cursor(
-        self,
-        pixels: list[int],
-        stride: int,
-        width: int,
-        height: int,
-        hotspot_x: int,
-        hotspot_y: int,
-    ) -> None:
-        lib.wlr_xwayland_set_cursor(
-            self._ptr, pixels, stride, width, height, hotspot_x, hotspot_y
-        )
+    def set_cursor(self, buffer: Buffer, hotspot_x: int, hotspot_y: int) -> None:
+        lib.wlr_xwayland_set_cursor(self._ptr, buffer, hotspot_x, hotspot_y)
 
     def get_atom(self, name: str) -> int:
         """Helper method to fetch an atom by name."""
@@ -180,6 +172,30 @@ class Surface(PtrHasData):
         self.request_activate_event = Signal(
             ptr=ffi.addressof(self._ptr.events.request_activate)
         )
+        self.request_close_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.request_close)
+        )
+        self.request_sticky_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.request_sticky)
+        )
+        self.request_shaded_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.request_shaded)
+        )
+        self.request_skip_taskbar_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.request_skip_taskbar)
+        )
+        self.request_skip_pager_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.request_skip_pager)
+        )
+        self.request_above_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.request_above)
+        )
+        self.request_below_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.request_below)
+        )
+        self.request_demands_attention_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.request_demands_attention)
+        )
         self.associate_event = Signal(ptr=ffi.addressof(self._ptr.events.associate))
         self.dissociate_event = Signal(ptr=ffi.addressof(self._ptr.events.dissociate))
         self.set_title_event = Signal(ptr=ffi.addressof(self._ptr.events.set_title))
@@ -193,8 +209,14 @@ class Surface(PtrHasData):
             ptr=ffi.addressof(self._ptr.events.set_window_type)
         )
         self.set_hints_event = Signal(ptr=ffi.addressof(self._ptr.events.set_hints))
+        self.set_size_hints_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.set_size_hints)
+        )
         self.set_decorations_event = Signal(
             ptr=ffi.addressof(self._ptr.events.set_decorations)
+        )
+        self.set_strut_partial_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.set_strut_partial)
         )
         self.set_override_redirect_event = Signal(
             ptr=ffi.addressof(self._ptr.events.set_override_redirect)
@@ -202,6 +224,11 @@ class Surface(PtrHasData):
         self.set_geometry_event = Signal(
             ptr=ffi.addressof(self._ptr.events.set_geometry)
         )
+        self.set_opacity_event = Signal(ptr=ffi.addressof(self._ptr.events.set_opacity))
+        self.set_icon_event = Signal(ptr=ffi.addressof(self._ptr.events.set_icon))
+        self.focus_in_event = Signal(ptr=ffi.addressof(self._ptr.events.focus_in))
+        self.grab_focus_event = Signal(ptr=ffi.addressof(self._ptr.events.grab_focus))
+        self.map_request_event = Signal(ptr=ffi.addressof(self._ptr.events.map_request))
         self.ping_timeout_event = Signal(
             ptr=ffi.addressof(self._ptr.events.ping_timeout)
         )
@@ -224,8 +251,10 @@ class Surface(PtrHasData):
     def set_minimized(self, minimized: bool) -> None:
         lib.wlr_xwayland_surface_set_minimized(self._ptr, minimized)
 
-    def set_maximized(self, maximized: bool) -> None:
-        lib.wlr_xwayland_surface_set_maximized(self._ptr, maximized)
+    def set_maximized(self, maximized_horz: bool, maximized_vert: bool) -> None:
+        lib.wlr_xwayland_surface_set_maximized(
+            self._ptr, maximized_horz, maximized_vert
+        )
 
     def set_fullscreen(self, fullscreen: bool) -> None:
         lib.wlr_xwayland_surface_set_fullscreen(self._ptr, fullscreen)
@@ -240,11 +269,11 @@ class Surface(PtrHasData):
     def ping(self) -> None:
         lib.wlr_xwayland_surface_ping(self._ptr)
 
-    def or_surface_wants_focus(self) -> bool:
-        return lib.wlr_xwayland_or_surface_wants_focus(self._ptr)
+    def surface_override_redirect_wants_focus(self) -> bool:
+        return lib.wlr_xwayland_surface_override_redirect_wants_focus(self._ptr)
 
-    def icccm_input_model(self) -> int:
-        return lib.wlr_xwayland_icccm_input_model(self._ptr)
+    def surface_icccm_input_model(self) -> int:
+        return lib.wlr_xwayland_surface_icccm_input_model(self._ptr)
 
     @property
     def surface(self) -> WlrSurface | None:
@@ -305,16 +334,24 @@ class Surface(PtrHasData):
         return Surface(ptr)
 
     @property
+    def window_type_len(self) -> int:
+        return self._ptr.window_type_len
+
+    @property
     def window_type(self) -> list[int]:
         """This is an array of xcb_atom_t."""
-        if self._ptr.window_type_len == 0:
+        if self.window_type_len == 0:
             return []
-        return ffi.unpack(self._ptr.window_type, self._ptr.window_type_len)
+        return ffi.unpack(self._ptr.window_type, self.window_type_len)
 
     @property
     def protocols(self) -> list[int]:
         """This is an array of xcb_atom_t."""
-        return ffi.unpack(self._ptr.protocols, self._ptr.protocols_len)
+        return ffi.unpack(self._ptr.protocols, self.protocols_len)
+
+    @property
+    def protocols_len(self) -> int:
+        return self._ptr.protocols_len
 
     @property
     def hints(self) -> Hints | None:

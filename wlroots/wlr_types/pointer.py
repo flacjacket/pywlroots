@@ -8,23 +8,35 @@ from weakref import WeakKeyDictionary
 
 from wlroots import Ptr, PtrHasData, ffi, lib, str_or_none
 
-from .input_device import ButtonState, InputDevice
+from .input_device import InputDevice
 
 _weakkeydict: WeakKeyDictionary[ffi.CData, ffi.CData] = WeakKeyDictionary()
 
 
 @enum.unique
-class AxisSource(enum.IntEnum):
-    WHEEL = lib.WLR_AXIS_SOURCE_WHEEL
-    FINGER = lib.WLR_AXIS_SOURCE_FINGER
-    CONTINUOUS = lib.WLR_AXIS_SOURCE_CONTINUOUS
-    WHEEL_TILT = lib.WLR_AXIS_SOURCE_WHEEL_TILT
+class PointerButtonState(enum.IntEnum):
+    RELEASED = lib.WL_POINTER_BUTTON_STATE_RELEASED
+    PRESSED = lib.WL_POINTER_BUTTON_STATE_PRESSED
 
 
 @enum.unique
-class AxisOrientation(enum.IntEnum):
-    VERTICAL = lib.WLR_AXIS_ORIENTATION_VERTICAL
-    HORIZONTAL = lib.WLR_AXIS_ORIENTATION_HORIZONTAL
+class PointerAxisSource(enum.IntEnum):
+    WHEEL = lib.WL_POINTER_AXIS_SOURCE_WHEEL
+    FINGER = lib.WL_POINTER_AXIS_SOURCE_FINGER
+    CONTINUOUS = lib.WL_POINTER_AXIS_SOURCE_CONTINUOUS
+    WHEEL_TILT = lib.WL_POINTER_AXIS_SOURCE_WHEEL_TILT
+
+
+@enum.unique
+class PointerAxis(enum.IntEnum):
+    VERTICAL = lib.WL_POINTER_AXIS_VERTICAL_SCROLL
+    HORIZONTAL = lib.WL_POINTER_AXIS_HORIZONTAL_SCROLL
+
+
+@enum.unique
+class PointerAxisRelativeDirection(enum.IntEnum):
+    IDENTICAL = lib.WL_POINTER_AXIS_RELATIVE_DIRECTION_IDENTICAL
+    INVERTED = lib.WL_POINTER_AXIS_RELATIVE_DIRECTION_INVERTED
 
 
 class Pointer(PtrHasData):
@@ -104,8 +116,8 @@ class PointerButtonEvent(_PointerEvent):
         return self._ptr.button
 
     @property
-    def button_state(self) -> ButtonState:
-        return ButtonState(self._ptr.state)
+    def button_state(self) -> PointerButtonState:
+        return PointerButtonState(self._ptr.state)
 
 
 class PointerAxisEvent(_PointerEvent):
@@ -114,12 +126,16 @@ class PointerAxisEvent(_PointerEvent):
         self._ptr = ffi.cast("struct wlr_pointer_axis_event *", ptr)
 
     @property
-    def source(self) -> AxisSource:
-        return AxisSource(self._ptr.source)
+    def source(self) -> PointerAxisSource:
+        return PointerAxisSource(self._ptr.source)
 
     @property
-    def orientation(self) -> AxisOrientation:
-        return AxisOrientation(self._ptr.orientation)
+    def orientation(self) -> PointerAxis:
+        return PointerAxis(self._ptr.orientation)
+
+    @property
+    def relative_direction(self) -> PointerAxisRelativeDirection:
+        return PointerAxisRelativeDirection(self._ptr.relative_direction)
 
     @property
     def delta(self) -> float:
@@ -174,18 +190,6 @@ class PointerPinchBeginEvent(_PointerEvent):
     def fingers(self) -> int:
         return self._ptr.fingers
 
-    @property
-    def time_msec(self) -> int:
-        return self._ptr.time_msec
-
-    @property
-    def dx(self) -> float:
-        return self._ptr.dx
-
-    @property
-    def dy(self) -> float:
-        return self._ptr.dy
-
 
 class PointerPinchUpdateEvent(_PointerEvent):
     def __init__(self, ptr: ffi.CData) -> None:
@@ -210,14 +214,6 @@ class PointerPinchUpdateEvent(_PointerEvent):
     @property
     def rotation(self) -> float:
         return self._ptr.rotation
-
-    @property
-    def time_msec(self) -> int:
-        return self._ptr.time_msec
-
-    @property
-    def cancelled(self) -> bool:
-        return self._ptr.cancelled
 
 
 class PointerPinchEndEvent(_PointerEvent):

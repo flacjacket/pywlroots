@@ -22,7 +22,7 @@ T = TypeVar("T")
 SurfaceCallback = Callable[[Surface, int, int, T], None]
 
 
-@ffi.def_extern()  # type: ignore[misc]
+@ffi.def_extern()  # type: ignore[untyped-decorator]
 def surface_iterator_callback(
     surface_ptr: ffi.CData, sx: int, sy: int, data_ptr: ffi.CData
 ) -> None:
@@ -57,6 +57,12 @@ class XdgShell(PtrHasData):
         self.new_surface_event = Signal(
             ptr=ffi.addressof(self._ptr.events.new_surface), data_wrapper=XdgSurface
         )
+        self.new_toplevel = Signal(
+            ptr=ffi.addressof(self._ptr.events.new_toplevel), data_wrapper=XdgToplevel
+        )
+        self.new_popup = Signal(
+            ptr=ffi.addressof(self._ptr.events.new_popup), data_wrapper=XdgPopup
+        )
         self.destroy_event = Signal(ptr=ffi.addressof(self._ptr.events.destroy))
 
 
@@ -76,6 +82,9 @@ class XdgSurface(PtrHasData):
         self._ptr = ffi.cast("struct wlr_xdg_surface *", ptr)
 
         self.destroy_event = Signal(ptr=ffi.addressof(self._ptr.events.destroy))
+        self.ping_timeout_event = Signal(
+            ptr=ffi.addressof(self._ptr.events.ping_timeout)
+        )
         self.new_popup_event = Signal(
             ptr=ffi.addressof(self._ptr.events.new_popup), data_wrapper=XdgPopup
         )
@@ -132,17 +141,9 @@ class XdgSurface(PtrHasData):
         _weakkeydict[popup_ptr] = self
         return XdgPopup(popup_ptr)
 
-    def get_geometry(self) -> Box:
-        """Get the surface geometry
-
-        This is either the geometry as set by the client, or defaulted to the
-        bounds of the surface + the subsurfaces (as specified by the protocol).
-
-        The x and y value can be <0
-        """
-        box_ptr = ffi.new("struct wlr_box *")
-        lib.wlr_xdg_surface_get_geometry(self._ptr, box_ptr)
-        return Box(box_ptr.x, box_ptr.y, box_ptr.width, box_ptr.height)
+    @property
+    def geometry(self) -> Box:
+        return Box(ptr=self._ptr.geometry)
 
     def set_size(self, width: int, height: int) -> int:
         return lib.wlr_xdg_toplevel_set_size(self._ptr.toplevel, width, height)
@@ -226,7 +227,6 @@ class XdgSurfaceConfigure(Ptr):
 
     @property
     def surface(self) -> XdgSurface:
-        # TODO: keep weakref
         return XdgSurface(self._ptr.surface)
 
     @property
@@ -243,11 +243,12 @@ class XdgToplevel(Ptr):
         """
         self._ptr = ptr
 
+        self.destroy_event = Signal(ptr=ffi.addressof(self._ptr.events.destroy))
         self.request_maximize_event = Signal(
             ptr=ffi.addressof(self._ptr.events.request_maximize)
         )
         self.request_fullscreen_event = Signal(
-            ptr=ffi.addressof(self._ptr.events.request_fullscreen),
+            ptr=ffi.addressof(self._ptr.events.request_fullscreen)
         )
         self.request_minimize_event = Signal(
             ptr=ffi.addressof(self._ptr.events.request_minimize)
@@ -303,10 +304,7 @@ class XdgToplevelMoveEvent(Ptr):
 
     @property
     def toplevel(self) -> XdgToplevel:
-        # TODO: keep weakref
         return XdgToplevel(self._ptr.toplevel)
-
-    # TODO: seat client
 
     @property
     def serial(self) -> int:
@@ -319,10 +317,7 @@ class XdgToplevelResizeEvent(Ptr):
 
     @property
     def toplevel(self) -> XdgToplevel:
-        # TODO: keep weakref
         return XdgToplevel(self._ptr.toplevel)
-
-    # TODO: seat client
 
     @property
     def serial(self) -> int:
@@ -339,10 +334,7 @@ class XdgToplevelShowWindowMenuEvent(Ptr):
 
     @property
     def toplevel(self) -> XdgToplevel:
-        # TODO: keep weakref
         return XdgToplevel(self._ptr.toplevel)
-
-    # TODO: seat client
 
     @property
     def serial(self) -> int:
@@ -366,6 +358,7 @@ class XdgPopup(Ptr):
         """
         self._ptr = ffi.cast("struct wlr_xdg_popup *", ptr)
 
+        self.destroy_event = Signal(ptr=ffi.addressof(self._ptr.events.destroy))
         self.reposition_event = Signal(ptr=ffi.addressof(self._ptr.events.reposition))
 
     @property
@@ -416,7 +409,7 @@ class XdgPopupState(Ptr):
         Position of the popup relative to the upper left corner of the window geometry
         of the parent surface.
         """
-        return Box(self._ptr.geometry)
+        return Box(ptr=self._ptr.geometry)
 
     @property
     def reactive(self) -> bool:

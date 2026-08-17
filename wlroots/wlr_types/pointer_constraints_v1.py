@@ -38,6 +38,7 @@ class PointerConstraintsV1(Ptr):
         """
         self._ptr = lib.wlr_pointer_constraints_v1_create(display._ptr)
 
+        self.destroy_event = Signal(ptr=ffi.addressof(self._ptr.events.destroy))
         self.new_constraint_event = Signal(
             ptr=ffi.addressof(self._ptr.events.new_constraint),
             data_wrapper=PointerConstraintV1,
@@ -49,9 +50,7 @@ class PointerConstraintV1(Ptr):
         """A `struct wlr_pointer_constraint_v1` instance."""
         self._ptr = ffi.cast("struct wlr_pointer_constraint_v1 *", ptr)
 
-        self.set_region_event = Signal(
-            ptr=ffi.addressof(self._ptr.events.set_region),
-        )
+        self.set_region_event = Signal(ptr=ffi.addressof(self._ptr.events.set_region))
         self.destroy_event = Signal(
             ptr=ffi.addressof(self._ptr.events.destroy),
             data_wrapper=PointerConstraintV1,

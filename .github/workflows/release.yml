@@ -8,18 +8,21 @@ on:
 jobs:
   build-wayland:
     name: Build Wayland libraries
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: quay.io/pypa/manylinux_2_34_x86_64
     env:
-      libdrm-version: "2.4.121"
-      seatd-version: "0.6.3"
-      pixman-version: "0.42.0"
-      xwayland-version: "22.1.9"
-      xcvt-version: "0.1.2"
-      inputproto-version: "2021.5"
-      wayland-protocols-version: "1.36"
-      wayland-version: "1.23.0"
-      wlroots-version: "0.17.4"
+      libdrm-version: "2.4.134"
+      seatd-version: "0.9.3"
+      pixman-version: "0.46.4"
+      xkbcommon-version: "1.13.1"
+      xcbproto-version: "1.17.0"
+      libxcb-version: "1.17.0"
+      xwayland-version: "24.1.13"
+      xcvt-version: "0.1.3"
+      inputproto-version: "2025.1"
+      wayland-protocols-version: "1.49"
+      wayland-version: "1.26.0"
+      wlroots-version: "0.20.2"
     steps:
       - name: Install dependencies
         run: |
@@ -35,7 +38,6 @@ jobs:
             libudev-devel \
             libXdmcp-devel \
             libXfont2-devel \
-            libxkbcommon-x11-devel \
             libxkbfile-devel \
             libxml2-devel \
             libxshmfence-devel \
@@ -61,6 +63,9 @@ jobs:
         run: |
           wget $WAYLAND_URL
           wget $WAYLAND_PROTOCOLS_URL
+          wget $XKBCOMMON_URL
+          wget $XCBPROTO_URL
+          wget $LIBXCB_URL
           wget $XCVT_URL
           wget $INPUTPROTO_URL
           wget $XWAYLAND_URL
@@ -70,6 +75,9 @@ jobs:
           wget -O wlroots.tar.gz $WLROOTS_URL
           tar -xJf wayland-${{ env.wayland-version }}.tar.xz
           tar -xJf wayland-protocols-${{ env.wayland-protocols-version }}.tar.xz
+          tar -xzf xkbcommon-${{ env.xkbcommon-version }}.tar.gz
+          tar -xJf xcb-proto-${{ env.xcbproto-version }}.tar.xz
+          tar -xJf libxcb-${{ env.libxcb-version }}.tar.xz
           tar -xzf xorgproto-xorgproto-${{ env.inputproto-version }}.tar.gz
           tar -xzf libxcvt-libxcvt-${{ env.xcvt-version }}.tar.gz
           tar -xzf xserver-xwayland-${{ env.xwayland-version }}.tar.gz
@@ -80,89 +88,102 @@ jobs:
         env:
           WAYLAND_URL: https://gitlab.freedesktop.org/wayland/wayland/-/releases/${{ env.wayland-version }}/downloads/wayland-${{ env.wayland-version }}.tar.xz
           WAYLAND_PROTOCOLS_URL: https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/${{ env.wayland-protocols-version }}/downloads/wayland-protocols-${{ env.wayland-protocols-version }}.tar.xz
+          XKBCOMMON_URL: https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-${{ env.xkbcommon-version }}.tar.gz
+          XCBPROTO_URL: https://xorg.freedesktop.org/archive/individual/proto/xcb-proto-${{ env.xcbproto-version }}.tar.xz
+          LIBXCB_URL: https://xorg.freedesktop.org/archive/individual/lib/libxcb-${{ env.libxcb-version }}.tar.xz
           XWAYLAND_URL: https://gitlab.freedesktop.org/xorg/xserver/-/archive/xwayland-${{ env.xwayland-version }}/xserver-xwayland-${{ env.xwayland-version }}.tar.gz
           XCVT_URL: https://gitlab.freedesktop.org/xorg/lib/libxcvt/-/archive/libxcvt-${{ env.xcvt-version }}/libxcvt-libxcvt-${{ env.xcvt-version }}.tar.gz
           INPUTPROTO_URL: https://gitlab.freedesktop.org/xorg/proto/xorgproto/-/archive/xorgproto-${{ env.inputproto-version}}/xorgproto-xorgproto-${{ env.inputproto-version}}.tar.gz
           LIBDRM_URL: https://gitlab.freedesktop.org/mesa/libdrm/-/archive/libdrm-${{ env.libdrm-version }}/libdrm-libdrm-${{ env.libdrm-version }}.tar.gz
-          SEATD_URL: https://git.sr.ht/~kennylevinsen/seatd/archive/${{ env.seatd-version }}.tar.gz
+          SEATD_URL: https://github.com/kennylevinsen/seatd/archive/refs/tags/${{ env.seatd-version }}.tar.gz
           PIXMAN_URL: https://gitlab.freedesktop.org/pixman/pixman/-/archive/pixman-${{ env.pixman-version }}/pixman-pixman-${{ env.pixman-version }}.tar.bz2
           WLROOTS_URL: https://gitlab.freedesktop.org/wlroots/wlroots/-/archive/${{ env.wlroots-version }}/wlroots-${{ env.wlroots-version }}.tar.gz
       - name: Install meson
         run: |
-          pip3 install meson
+          pip install meson
       - name: Build wayland
         working-directory: wayland-${{ env.wayland-version }}
         run: |
           meson setup build --prefix=/usr -Ddocumentation=false
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           ninja -C build install
       - name: Build wayland-protocols
         working-directory: wayland-protocols-${{ env.wayland-protocols-version }}
         run: |
           meson setup build --prefix=/usr
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           ninja -C build install
+      - name: Build xkbcommon
+        working-directory: libxkbcommon-xkbcommon-${{ env.xkbcommon-version }}
+        run: |
+          meson setup build --prefix=/usr -Denable-x11=false -Dxkb-config-root=/usr/share/X11/xkb -Dx-locale-root=/usr/share/X11/locale
+          DESTDIR=~/wayland ninja -C build install
+          ninja -C build install
+      - name: Build xcb-proto
+        working-directory: xcb-proto-${{ env.xcbproto-version }}
+        run: |
+          ./configure --prefix=/usr
+          DESTDIR=~/wayland make install
+          make install
+      - name: Build libxcb
+        working-directory: libxcb-${{ env.libxcb-version }}
+        run: |
+          ./configure --prefix=/usr
+          DESTDIR=~/wayland make install
+          make install
       - name: Build libdrm
         working-directory: libdrm-libdrm-${{ env.libdrm-version }}
         run: |
           meson setup build --prefix=/usr
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           ninja -C build install
       - name: Build seatd
         working-directory: seatd-${{ env.seatd-version }}
         run: |
           meson setup build --prefix=/usr
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           ninja -C build install
       - name: Build pixman
         working-directory: pixman-pixman-${{ env.pixman-version }}
         run: |
           meson setup build --prefix=/usr
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           ninja -C build install
       - name: Build inputproto
         working-directory: xorgproto-xorgproto-${{ env.inputproto-version }}
         run: |
           meson setup build --prefix=/usr
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           ninja -C build install
       - name: Build libxcvt
         working-directory: libxcvt-libxcvt-${{ env.xcvt-version }}
         run: |
           meson setup build --prefix=/usr
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           ninja -C build install
       - name: Build xwayland
         working-directory: xserver-xwayland-${{ env.xwayland-version }}
         run: |
           meson setup build --prefix=/usr
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           ninja -C build install
       - name: Build wlroots
         working-directory: wlroots-${{ env.wlroots-version }}
         run: |
           meson setup build --prefix=/usr -Dxwayland=enabled
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
+          ninja -C build install
       - name: Create artifact
         run: tar czf ~/wayland.tar.gz -C ${HOME}/wayland/ .
       - name: Upload built libraries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wayland
           path: ~/wayland.tar.gz
           if-no-files-found: error
   build-wheel-cpython:
     name: Build CPython wheels
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: quay.io/pypa/manylinux_2_34_x86_64
     needs: build-wayland
     strategy:
@@ -171,7 +192,7 @@ jobs:
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - name: Download wayland libraries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: wayland
       - name: Unpack wayland artifact
@@ -184,14 +205,14 @@ jobs:
         env:
           PYTHON_VERSION: ${{ matrix.python-version }}
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           yum -y install \
             libinput-devel \
             libpciaccess \
             libudev-devel \
-            libxkbcommon-x11-devel \
+            libXdmcp \
             mesa-libEGL \
             mesa-libgbm \
             xcb-util \
@@ -206,16 +227,14 @@ jobs:
           ls dist/
           auditwheel show dist/pywlroots-*.whl
           auditwheel repair --plat manylinux_2_34_x86_64 -w output_wheels dist/pywlroots-*.whl
-        env:
-          PIP_CONSTRAINT: dist-build-constraints.txt
       - name: Upload wheel
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.python-version }}
           path: output_wheels/*.whl
   build-wheel-pypy:
     name: Build PyPy wheels
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: quay.io/pypa/manylinux_2_34_x86_64
     needs: build-wayland
     strategy:
@@ -225,7 +244,7 @@ jobs:
         pypy-version: ["7.3"]
     steps:
       - name: Download wayland libraries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: wayland
       - name: Unpack wayland artifact
@@ -241,14 +260,14 @@ jobs:
           PYTHON_VERSION: ${{ matrix.python-version }}
           PP_VERSION: ${{ matrix.pypy-version }}
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           yum -y install \
             libinput-devel \
             libpciaccess \
             libudev-devel \
-            libxkbcommon-x11-devel \
+            libXdmcp \
             mesa-libEGL \
             mesa-libgbm \
             xcb-util \
@@ -263,16 +282,14 @@ jobs:
           ls dist/
           auditwheel show dist/pywlroots-*.whl
           auditwheel repair --plat manylinux_2_34_x86_64 -w output_wheels dist/pywlroots-*.whl
-        env:
-          PIP_CONSTRAINT: dist-build-constraints.txt
       - name: Upload wheel
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wheels-pypy-${{ matrix.python-version }}
           path: output_wheels/*.whl
   test-wheel:
     name: Test wheels
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [build-wheel-cpython, build-wheel-pypy]
     strategy:
       fail-fast: false
@@ -289,25 +306,30 @@ jobs:
         run: |
           sudo apt update
           sudo apt-get install -y --no-install-recommends \
-            libxkbcommon-dev
+            libwayland-server0
       - name: Download wayland libraries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: wayland
       - name: Unpack wayland artifact
         run: sudo tar xf wayland.tar.gz -C /
       - name: Download wheels
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: wheels-${{ matrix.python-version }}
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install wheel
         run: |
           pip install pywlroots-*.whl
           pip install setuptools
+      - name: Check healthy dependencies
+        shell: python
+        run: |
+          import pywayland
+          import xkbcommon
       - name: Check installation
         shell: python
         run: |
@@ -319,14 +341,14 @@ jobs:
           assert has_xwayland()
   build-source:
     name: Build source package
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     container: quay.io/pypa/manylinux_2_34_x86_64
     needs: build-wayland
     env:
       python-version: "3.14"
     steps:
       - name: Download wayland libraries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: wayland
       - name: Unpack wayland artifact
@@ -339,14 +361,13 @@ jobs:
         env:
           PYTHON_VERSION: ${{ env.python-version }}
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           yum -y install \
             libinput-devel \
             libpciaccess \
             libudev-devel \
-            libxkbcommon-x11-devel \
             mesa-libEGL \
             mesa-libgbm \
             xcb-util \
@@ -358,26 +379,24 @@ jobs:
       - name: Build source
         run: |
           python -m build --sdist
-        env:
-          PIP_CONSTRAINT: dist-build-constraints.txt
       - name: Upload source
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: source
           path: dist/*.tar.gz
   upload-wheel:
     name: Upload wheels
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [test-wheel, build-source]
     steps:
       - name: Download wheels
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: wheels-*
           path: dist/
           merge-multiple: true
       - name: Download source
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: source
           path: dist/

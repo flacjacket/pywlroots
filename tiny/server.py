@@ -38,8 +38,9 @@ from wlroots.wlr_types import (
     idle_notify_v1,
 )
 from wlroots.wlr_types.cursor import WarpMode
-from wlroots.wlr_types.input_device import ButtonState, InputDeviceType
+from wlroots.wlr_types.input_device import InputDeviceType
 from wlroots.wlr_types.keyboard import KeyboardModifier
+from wlroots.wlr_types.pointer import PointerButtonState
 from wlroots.wlr_types.xdg_shell import XdgSurface, XdgSurfaceRole
 
 from .cursor_mode import CursorMode
@@ -145,17 +146,40 @@ class TinywlServer:
 
         backend.new_input_event.add(Listener(self.server_new_input))
 
-    def _terminate_signal_callback(self, sig_num: int, display: Display) -> None:
+    def _terminate_signal_callback(self, sig_num: int, display: Display) -> int:
+        # Remove all listeners
+        self._backend.new_input_event.remove_listeners()
+        self._backend.new_output_event.remove_listeners()
+        self._cursor.motion_event.remove_listeners()
+        self._cursor.motion_absolute_event.remove_listeners()
+        self._cursor.button_event.remove_listeners()
+        self._cursor.axis_event.remove_listeners()
+        self._cursor.frame_event.remove_listeners()
+        self._seat.request_set_cursor_event.remove_listeners()
+        self._seat.request_set_selection_event.remove_listeners()
+        self._xdg_shell.new_surface_event.remove_listeners()
+
+        for output in self.outputs:
+            output.frame_event.remove_listeners()
+            output.request_state_event.remove_listeners()
+        for keyboard in self.keyboards:
+            keyboard.keyboard.modifiers_event.remove_listeners()
+            keyboard.keyboard.key_event.remove_listeners()
+        for view in self.views:
+            view.xdg_surface.destroy_event.remove_listeners()
+            view.xdg_surface.surface.map_event.remove_listeners()
+            view.xdg_surface.surface.unmap_event.remove_listeners()
+            view.xdg_surface.toplevel.request_move_event.remove_listeners()
+            view.xdg_surface.toplevel.request_resize_event.remove_listeners()
+
         logging.info("Terminating event loop.")
         display.terminate()
+        return 0
 
     def view_at(
         self, layout_x: float, layout_y: float
     ) -> tuple[View | None, Surface | None, float, float]:
-        maybe_node = self._scene.tree.node.node_at(
-            layout_x,
-            layout_y,
-        )
+        maybe_node = self._scene.tree.node.node_at(layout_x, layout_y)
         if maybe_node is None or maybe_node[0].type != SceneNodeType.BUFFER:
             return None, None, 0, 0
 
@@ -203,7 +227,7 @@ class TinywlServer:
         elif self.resize_edges & Edges.RIGHT:
             new_right = max(border_x, new_left + 1)
 
-        geo_box = self.grabbed_view.xdg_surface.get_geometry()
+        geo_box = self.grabbed_view.xdg_surface.geometry
         self.grabbed_view.x = new_left - geo_box.x
         self.grabbed_view.y = new_top - geo_box.y
 
@@ -258,7 +282,7 @@ class TinywlServer:
         ):
             # translate libinput keycode -> xkbcommon
             keycode = key_event.keycode + 8
-            keysyms = get_keysyms(keyboard._ptr.xkb_state, keycode)
+            keysyms = get_keysyms(keyboard.xkb_state, keycode)
 
             for keysym in keysyms:
                 if self.handle_keybinding(keysym):
@@ -369,8 +393,8 @@ class TinywlServer:
         if mode := output.preferred_mode():
             state.set_mode(mode)
 
-        output.commit(state)
-        state.finish()
+        output.commit_state(state)
+        state.state_finish()
 
         self.outputs.append(output)
         l_output = self._output_layout.add_auto(output)
@@ -397,7 +421,7 @@ class TinywlServer:
         self, listener: Listener, request: OutputEventRequestState
     ) -> None:
         output = self.outputs[0]
-        output.commit(request.state)
+        output.commit_state(request.state)
 
     # #############################################################
     # input handling callbacks
@@ -469,7 +493,7 @@ class TinywlServer:
         )
 
         view, surface, _, _ = self.view_at(self._cursor.x, self._cursor.y)
-        if event.button_state == ButtonState.RELEASED:
+        if event.button_state == PointerButtonState.RELEASED:
             # exit interactive move/resize
             self.cursor_mode = CursorMode.PASSTHROUGH
         elif view is not None:
@@ -482,6 +506,7 @@ class TinywlServer:
             event.delta,
             event.delta_discrete,
             event.source,
+            event.relative_direction,
         )
 
     def server_cursor_frame(self, listener: Listener, data: Any) -> None:
@@ -495,10 +520,10 @@ class TinywlServer:
     ) -> None:
         # This event is rasied by the seat when a client provides a cursor image
         # TODO: check that seat client is correct
-        self._cursor.set_surface(event.surface, event.hotspot)
+        self._cursor.set_surface(event.surface, (event.hotspot_x, event.hotspot_y))
 
     def seat_request_set_selection(
         self, listener: Listener, event: RequestSetSelectionEvent
     ) -> None:
         print("request set selection")
-        self._seat.set_selection(event._ptr.source, event.serial)
+        self._seat.set_selection(event.source._ptr, event.serial)

@@ -46,8 +46,7 @@ class ModifiersMask:
         """
         idx = ffi.new("xkb_mod_index_t *")
         idx[0] = lib.xkb_keymap_mod_get_index(
-            self._keyboard._ptr.keymap,
-            ffi.new("const char []", modifier.encode("ascii")),
+            self._keyboard.keymap, ffi.new("const char []", modifier.encode("ascii"))
         )
         self._mask[0] |= self._one[0] << idx[0]
 
@@ -158,6 +157,16 @@ class Keyboard(PtrHasData):
             raise RuntimeError("Tried to get modifier for NULL keyboard.")
         modifiers = lib.wlr_keyboard_get_modifiers(self._ptr)
         return KeyboardModifier(modifiers)
+
+    @property
+    def keymap(self) -> ffi.CData:
+        """The keymap associated with the keyboard"""
+        return self._ptr.keymap
+
+    @property
+    def xkb_state(self) -> ffi.CData:
+        """The xkb state associated with the keyboard"""
+        return self._ptr.xkb_state
 
 
 class KeyboardModifiers(Ptr):

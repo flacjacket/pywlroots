@@ -3,19 +3,10 @@
 from __future__ import annotations
 
 import enum
-from weakref import WeakKeyDictionary
 
 from pywayland.server import Signal
 
 from wlroots import PtrHasData, ffi, lib
-
-_weakkeydict: WeakKeyDictionary[ffi.CData, ffi.CData] = WeakKeyDictionary()
-
-
-@enum.unique
-class ButtonState(enum.IntEnum):
-    RELEASED = lib.WLR_BUTTON_RELEASED
-    PRESSED = lib.WLR_BUTTON_PRESSED
 
 
 @enum.unique
@@ -23,7 +14,7 @@ class InputDeviceType(enum.IntEnum):
     KEYBOARD = lib.WLR_INPUT_DEVICE_KEYBOARD
     POINTER = lib.WLR_INPUT_DEVICE_POINTER
     TOUCH = lib.WLR_INPUT_DEVICE_TOUCH
-    TABLET_TOOL = lib.WLR_INPUT_DEVICE_TABLET_TOOL
+    TABLET = lib.WLR_INPUT_DEVICE_TABLET
     TABLET_PAD = lib.WLR_INPUT_DEVICE_TABLET_PAD
     SWITCH = lib.WLR_INPUT_DEVICE_SWITCH
 
@@ -43,14 +34,6 @@ class InputDevice(PtrHasData):
     def type(self) -> InputDeviceType:
         """The device type associated with the current device"""
         return InputDeviceType(self._ptr.type)
-
-    @property
-    def vendor(self) -> int:
-        return self._ptr.vendor
-
-    @property
-    def product(self) -> int:
-        return self._ptr.product
 
     @property
     def name(self) -> str:

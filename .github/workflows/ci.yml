@@ -3,21 +3,18 @@ on:
   pull_request:
   push:
   workflow_dispatch:
-  schedule:
-    # Run at 17:29 every Saturday
-    - cron: '29 17 * * 6'
 
 jobs:
   build-wayland:
     name: Build Wayland libraries
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     env:
-      wayland-version: "1.23.0"
-      wayland-protocols-version: "1.36"
+      wayland-version: "1.26.0"
+      wayland-protocols-version: "1.49"
     strategy:
       fail-fast: false
       matrix:
-        wlroots-version: ["0.17.4"]
+        wlroots-version: ["0.20.2"]
     steps:
       - name: Install dependencies
         run: |
@@ -50,12 +47,12 @@ jobs:
             libxfont-dev \
             libxkbcommon-dev \
             libxshmfence-dev \
-            meson \
             seatd \
             xfonts-utils \
             xserver-xorg-dev \
             xwayland \
             ninja-build
+          sudo pip install meson
       - name: Set environment variables
         run: |
           echo "CPATH=${HOME}/wayland/usr/include" >> $GITHUB_ENV
@@ -78,33 +75,31 @@ jobs:
         working-directory: wayland-${{ env.wayland-version }}
         run: |
           meson setup build --prefix=/usr -Ddocumentation=false
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           sudo ninja -C build install
       - name: Build wayland-protocols
         working-directory: wayland-protocols-${{ env.wayland-protocols-version }}
         run: |
           meson setup build --prefix=/usr
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
           sudo ninja -C build install
       - name: Build wlroots
         working-directory: wlroots-${{ matrix.wlroots-version }}
         run: |
           meson setup build --prefix=/usr -Dxwayland=enabled
-          ninja -C build
           DESTDIR=~/wayland ninja -C build install
+          sudo ninja -C build install
       - name: Create artifact
         run: tar czf ~/wayland.tar.gz -C ${HOME}/wayland/ .
       - name: Upload built libraries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wlroots-${{ matrix.wlroots-version }}
           path: ~/wayland.tar.gz
           if-no-files-found: error
   unit-test:
     name: Python ${{ matrix.python-version}} unit tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: build-wayland
     strategy:
       fail-fast: false
@@ -116,18 +111,18 @@ jobs:
           - "3.13"
           - "3.14"
           - "pypy-3.11"
-        wlroots-version: ["0.17.4"]
+        wlroots-version: ["0.20.2"]
     steps:
       - name: Download wayland libraries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: wlroots-${{ matrix.wlroots-version }}
       - name: Unpack wayland artifact
         run: sudo tar xf wayland.tar.gz -C /
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install dependencies
@@ -161,7 +156,6 @@ jobs:
             libxfont-dev \
             libxkbcommon-dev \
             libxshmfence-dev \
-            meson \
             seatd \
             xfonts-utils \
             xserver-xorg-dev \
@@ -181,11 +175,11 @@ jobs:
           WLR_RENDERER_ALLOW_SOFTWARE: '1'
   pre-commit-test:
     name: pre-commit tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: build-wayland
     env:
       python-version: "3.14"
-      wlroots-version: "0.17.4"
+      wlroots-version: "0.20.2"
     steps:
       - name: Install dependencies
         run: |
@@ -193,34 +187,33 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libinput-dev \
             libpixman-1-dev \
-            libxkbcommon-dev \
+            libxkbcommon-dev
       - name: Download wayland libraries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: wlroots-${{ env.wlroots-version }}
       - name: Unpack wayland artifact
         run: sudo tar xf wayland.tar.gz -C /
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ env.python-version }}
-      - name: Install Python dependencies
-        run: |
-          pip install .
       - name: Run pre-commit test
-        uses: pre-commit/action@v3.0.1
+        run: |
+          pip install pre-commit
+          pre-commit run --show-diff-on-failure --color=always --all-files
   packaging-test:
     name: packaging tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: build-wayland
     env:
       python-version: "3.14"
-      wlroots-version: "0.17.4"
+      wlroots-version: "0.20.2"
     steps:
       - name: Download wayland libraries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: wlroots-${{ env.wlroots-version }}
       - name: Unpack wayland artifact
@@ -231,40 +224,39 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libinput-dev \
             libpixman-1-dev \
-            libxkbcommon-dev \
+            libxkbcommon-dev
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ env.python-version }}
       - name: Install Python dependencies
         run: |
-          pip install .[packaging]
+          pip install build check-manifest twine
       - name: Run packaging test
         run: |
           check-manifest
-          python setup.py check -m -s
           python -m build --sdist
           twine check dist/*
   protocol-headers-test:
     name: protocol headers test
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: build-wayland
     env:
       python-version: "3.14"
-      wlroots-version: "0.17.4"
+      wlroots-version: "0.20.2"
     steps:
       - name: Download wayland libraries
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: wlroots-${{ env.wlroots-version }}
       - name: Unpack wayland artifact
         run: sudo tar xf wayland.tar.gz -C /
       - name: Checkout repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ env.python-version }}
       - name: Download and unpack Wlroots source
@@ -279,5 +271,5 @@ jobs:
           sudo apt-get install -y --no-install-recommends pkgconf
       - name: Run protocol test
         run: |
-          python wlroots/include/check_headers.py --generate
-          python wlroots/include/check_headers.py --wlroots-dir wlroots-${{ env.wlroots-version }}
+          python protocol_headers.py --generate
+          python protocol_headers.py --wlroots-dir wlroots-${{ env.wlroots-version }} --check
